@@ -1,6 +1,7 @@
 package member
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -75,9 +76,15 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 // auditPull emits the CONTAINMENT signal for every post-auth pull: a leaked token doing
 // mass cross-workspace enumeration must be visible in logs. It logs the workspace_id, the
 // row COUNT (never the roster — a log that copies emails is a second leak), and the
-// outcome, under a stable event marker.
+// outcome, under a stable event marker. Only refusals and empty rosters (what probing
+// produces) are logged at INFO; a non-empty 200 is DEBUG, because Docs pulls every
+// workspace's roster every 2 minutes and one INFO line per pull filled the disk (B43.46).
 func auditPull(workspaceID string, count, status int) {
-	slog.Info("service member pull",
+	level := slog.LevelInfo
+	if status == http.StatusOK && count > 0 {
+		level = slog.LevelDebug
+	}
+	slog.Log(context.Background(), level, "service member pull",
 		slog.String("event", "service_member_pull"),
 		slog.String("workspace_id", workspaceID),
 		slog.Int("count", count),
