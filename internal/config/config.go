@@ -111,8 +111,9 @@ type Config struct {
 	//   - Rotation is expected. Rotating it requires updating BOTH sides in lockstep:
 	//     this env on Track AND the Docs sync consumer (PR-2). A strong secret copied
 	//     into three configs is no longer strong.
-	//   - Every pull is audit-logged (event=service_member_pull, workspace_id + count);
-	//     a leaked-token mass-enumeration is detectable there.
+	//   - Every pull is audit-logged (event=service_member_pull, workspace_id + count):
+	//     refusals and empty rosters at INFO, non-empty pulls at DEBUG; a leaked-token
+	//     mass-enumeration is detectable there.
 	MemberSyncSecret string
 
 	// MetricsToken is the bearer token a Prometheus scraper presents to GET /metrics

@@ -14,22 +14,49 @@ import (
 // cleanup. Member tests run sequentially in-package, so the global swap is safe.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
+	return captureLogsAt(t, slog.LevelInfo)
+}
+
+// captureLogsAt is captureLogs with the handler's minimum level set, so a test can see
+// the DEBUG lines production's INFO logger drops.
+func captureLogsAt(t *testing.T, level slog.Level) *bytes.Buffer {
+	t.Helper()
 	var buf bytes.Buffer
 	orig := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})))
 	t.Cleanup(func() { slog.SetDefault(orig) })
 	return &buf
 }
 
-// (HARDEN 1 + adversarial PII sweep) a successful pull emits ONE audit line carrying the
-// workspace_id + row COUNT + status — and NEVER a member email (a log that copies the
+// (B43.46) Docs pulls every workspace's roster every 2 minutes, and one INFO line per pull
+// filled the server's disk: a non-empty 200 pull writes NO line at INFO.
+func TestServiceMembers_GoodPulls_NoInfoLine(t *testing.T) {
+	d := testutil.New(t)
+	ws := d.Workspace(t)
+	seedMember(t, d, ws.ID, "alice@corp.com", "admin")
+	logs := captureLogs(t)
+
+	for i := 0; i < 5; i++ {
+		rr := httptest.NewRecorder()
+		memberChain(testSyncSecret, d).ServeHTTP(rr, getReq(ws.ID, testSyncSecret))
+		if rr.Code != 200 {
+			t.Fatalf("pull %d = %d, want 200", i, rr.Code)
+		}
+	}
+	if out := logs.String(); strings.Contains(out, "service_member_pull") {
+		t.Fatalf("good pulls wrote INFO audit lines: %s", out)
+	}
+}
+
+// (HARDEN 1 + adversarial PII sweep) a successful pull emits ONE DEBUG audit line carrying
+// the workspace_id + row COUNT + status — and NEVER a member email (a log that copies the
 // roster is a second leak).
 func TestServiceMembers_AuditLog_CountNotRoster(t *testing.T) {
 	d := testutil.New(t)
 	ws := d.Workspace(t)
 	seedMember(t, d, ws.ID, "alice@corp.com", "admin")
 	seedMember(t, d, ws.ID, "carol@corp.com", "member")
-	logs := captureLogs(t)
+	logs := captureLogsAt(t, slog.LevelDebug)
 
 	rr := httptest.NewRecorder()
 	memberChain(testSyncSecret, d).ServeHTTP(rr, getReq(ws.ID, testSyncSecret))
@@ -66,6 +93,7 @@ func TestServiceMembers_NonExistentWorkspace_EmptyAndAudited(t *testing.T) {
 	}
 	out := logs.String()
 	if !strings.Contains(out, "service_member_pull") ||
+		!strings.Contains(out, `"level":"INFO"`) ||
 		!strings.Contains(out, "ws-does-not-exist-999") ||
 		!strings.Contains(out, `"count":0`) {
 		t.Fatalf("probe not audited (event/workspace_id/count=0 expected): %s", out)
