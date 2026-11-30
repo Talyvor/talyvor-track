@@ -112,8 +112,10 @@ type Config struct {
 	//     this env on Track AND the Docs sync consumer (PR-2). A strong secret copied
 	//     into three configs is no longer strong.
 	//   - Every pull is audit-logged (event=service_member_pull, workspace_id + count):
-	//     refusals and empty rosters at INFO, non-empty pulls at DEBUG; a leaked-token
-	//     mass-enumeration is detectable there.
+	//     refusals and empty rosters at INFO, non-empty pulls at DEBUG, plus one INFO
+	//     summary a minute (event=service_member_pull_summary) and a WARN at once when one
+	//     caller pulls more distinct workspaces in a minute than Track has
+	//     (event=service_member_pull_burst); a leaked-token mass-enumeration is detectable there.
 	MemberSyncSecret string
 
 	// MetricsToken is the bearer token a Prometheus scraper presents to GET /metrics

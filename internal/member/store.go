@@ -79,6 +79,16 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID string, li
 // break the Docs cold-start deadlock: Docs used to enumerate workspaces from its OWN content, so a
 // workspace with no content was never synced a roster, so every write into it 403d, so it never got
 // content. See workspaces.go for the compensating controls on the endpoint that exposes this.
+// CountWorkspaces is how many workspaces ListWorkspaceIDs would return: the most a whole Docs
+// sweep pulls, and so the roster-pull burst line (pull_meter.go).
+func (s *Store) CountWorkspaces(ctx context.Context) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM workspaces`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("member: count workspaces: %w", err)
+	}
+	return n, nil
+}
+
 func (s *Store) ListWorkspaceIDs(ctx context.Context) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id FROM workspaces ORDER BY id`)
 	if err != nil {
