@@ -95,3 +95,13 @@ func (s *Store) ListWorkspaceIDs(ctx context.Context) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// CountWorkspaces is how many workspaces ListWorkspaceIDs would return: the most a whole Docs
+// sweep pulls, and so the roster-pull burst line (pull_meter.go).
+func (s *Store) CountWorkspaces(ctx context.Context) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM workspaces`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("member: count workspaces: %w", err)
+	}
+	return n, nil
+}

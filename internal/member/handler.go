@@ -26,11 +26,15 @@ const (
 type Handler struct {
 	store  *Store
 	secret string
+	meter  *pullMeter
 }
 
 func NewHandler(store *Store, secret string) *Handler {
-	return &Handler{store: store, secret: secret}
+	return &Handler{store: store, secret: secret, meter: newPullMeter(store)}
 }
+
+// RunPullSummary writes each minute's "service member pull summary" line until ctx ends (B43.48).
+func (h *Handler) RunPullSummary(ctx context.Context) { h.meter.run(ctx) }
 
 func (h *Handler) Mount(r chi.Router) {
 	r.Get("/service/members", h.List)
@@ -70,6 +74,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	// A non-existent workspace_id simply yields an empty roster (200) — and is audited
 	// the same way (count=0) so sequential-ID probing by a leaked token is VISIBLE.
 	auditPull(workspaceID, len(members), http.StatusOK)
+	h.meter.record(r.Context(), memberSyncCaller, workspaceID)
 	writeJSON(w, http.StatusOK, members)
 }
 
@@ -78,7 +83,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 // row COUNT (never the roster — a log that copies emails is a second leak), and the
 // outcome, under a stable event marker. Only refusals and empty rosters (what probing
 // produces) are logged at INFO; a non-empty 200 is DEBUG, because Docs pulls every
-// workspace's roster every 2 minutes and one INFO line per pull filled the disk (B43.46).
+// workspace's roster every 2 minutes and one INFO line per pull filled the disk (B43.46);
+// pullMeter keeps them visible at INFO as one summary a minute and a burst WARN (B43.48).
 func auditPull(workspaceID string, count, status int) {
 	level := slog.LevelInfo
 	if status == http.StatusOK && count > 0 {

@@ -529,8 +529,10 @@ func main() {
 		automationHandler.Mount(r)
 		analyticsHandler.Mount(r)
 		importerHandler.Mount(r)
-		importJobHandler.Mount(r)                                               // T8 Build B: async POST /import/jobs + GET /import/jobs/{id}
-		member.NewHandler(member.NewStore(pool), cfg.MemberSyncSecret).Mount(r) // A0b: GET /v1/service/members (gwExempt, bearer)
+		importJobHandler.Mount(r) // T8 Build B: async POST /import/jobs + GET /import/jobs/{id}
+		memberHandler := member.NewHandler(member.NewStore(pool), cfg.MemberSyncSecret)
+		memberHandler.Mount(r)               // A0b: GET /v1/service/members (gwExempt, bearer)
+		go memberHandler.RunPullSummary(ctx) // B43.48: one INFO summary of the minute's roster pulls
 		// GET /v1/service/workspaces — same gwExempt path, same secret, same store. Breaks the Docs
 		// cold-start deadlock: Docs asks the tenancy source of truth which workspaces exist, instead
 		// of asking its own content tables whether a workspace has already been used. See
