@@ -114,8 +114,9 @@ type Config struct {
 	//   - Every pull is audit-logged (event=service_member_pull, workspace_id + count):
 	//     refusals and empty rosters at INFO, non-empty pulls at DEBUG, plus one INFO
 	//     summary a minute (event=service_member_pull_summary) and a WARN at once when one
-	//     caller pulls more distinct workspaces in a minute than Track has
-	//     (event=service_member_pull_burst); a leaked-token mass-enumeration is detectable there.
+	//     caller's distinct workspaces or total pulls in a minute pass Track's workspace count
+	//     plus a margin (event=service_member_pull_burst); a leaked-token mass-enumeration is
+	//     detectable there.
 	MemberSyncSecret string
 
 	// MetricsToken is the bearer token a Prometheus scraper presents to GET /metrics

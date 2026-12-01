@@ -101,7 +101,8 @@ func TestServiceMembers_Burst_WarnsAtOnce(t *testing.T) {
 	_, chain := meteredChain(d, minute.Add(10*time.Second))
 	logs := captureLogs(t)
 
-	burst := countWorkspaces(t, d) + 5
+	n := countWorkspaces(t, d)
+	burst := n + member.PullBurstMargin(n) + 1
 	pull(t, chain, ws.ID)
 	for i := 1; i < burst; i++ { // probing ids Track never minted: 200 with an empty roster
 		pull(t, chain, "00000000-0000-4000-8000-"+strings.Repeat("0", 12-len(strconv.Itoa(i)))+strconv.Itoa(i))
@@ -116,5 +117,43 @@ func TestServiceMembers_Burst_WarnsAtOnce(t *testing.T) {
 	}
 	if strings.Contains(out, "alice@corp.com") {
 		t.Fatalf("PULL LOG LEAKED A MEMBER: %s", out)
+	}
+}
+
+// (B43.48) a leaked token that pulls the same real workspaces Docs pulls never passes the
+// distinct-workspace line, but its pulls add to Docs': a second whole sweep in the same minute
+// passes Track's workspace count plus the margin and raises the WARN at once. One sweep plus a
+// few retries stays under it.
+func TestServiceMembers_SecondSweep_WarnsOnTotalPulls(t *testing.T) {
+	d := testutil.New(t)
+	for i := 0; i < 8; i++ { // enough workspaces that a second sweep outruns the margin's floor of 5
+		d.Workspace(t)
+	}
+	ids, err := member.NewStore(d.Pool).ListWorkspaceIDs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	minute := time.Date(2026, 12, 1, 9, 32, 0, 0, time.UTC)
+	_, chain := meteredChain(d, minute.Add(5*time.Second))
+	logs := captureLogs(t)
+
+	for _, id := range ids { // Docs' sweep
+		pull(t, chain, id)
+	}
+	for _, id := range ids[:3] { // and three retries
+		pull(t, chain, id)
+	}
+	if out := logs.String(); strings.Contains(out, "service member pull burst") {
+		t.Fatalf("one sweep plus a few retries raised the burst warning: %s", out)
+	}
+	for _, id := range ids { // a second puller sweeping the same real workspaces
+		pull(t, chain, id)
+	}
+	out := logs.String()
+	if strings.Count(out, `"msg":"service member pull burst"`) != 1 {
+		t.Fatalf("a second whole sweep in one minute: want exactly one burst warning, got: %s", out)
+	}
+	if !strings.Contains(out, `"level":"WARN"`) || !strings.Contains(out, `"workspaces":`+strconv.Itoa(len(ids))) {
+		t.Fatalf("burst line is not a WARN with the distinct-workspace count: %s", out)
 	}
 }
