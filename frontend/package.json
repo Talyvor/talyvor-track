@@ -43,6 +43,7 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
+    "parse5": "^8.1.1",
     "postcss-selector-parser": "^7.1.6",
     "ws": "^8.23.0"
   },
